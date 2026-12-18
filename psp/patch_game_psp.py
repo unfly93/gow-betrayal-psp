@@ -20,7 +20,11 @@ String toOrbDigits(const String& s) {
 
 """
     if "String toOrbDigits(" not in txt:
-        txt = txt.replace("namespace gow {\n", "namespace gow {\n" + helper, 1)
+        m_ns = re.search(r"namespace\s+gow\s*\{\r?\n", txt)
+        if m_ns:
+            txt = txt[:m_ns.end()] + helper + txt[m_ns.end():]
+        elif "Game::Game(" in txt:
+            txt = txt.replace("Game::Game(", helper + "Game::Game(", 1)
 
     # 2. 跳过语言选择(78)与音频选择(79)，默认开声直入主菜单(80)
     txt = txt.replace(
@@ -121,12 +125,12 @@ String toOrbDigits(const String& s) {
     # 7. HUD 红魂数字使用原版数字并上移至 y=30
     txt = txt.replace(
         "this->drawString(var1, String::valueOf(this->upgradePoints), 79, 33, 1);",
-        "this->drawString(var1, toOrbDigits(String::valueOf(this->upgradePoints)), 79, 30, 1);",
+        "this->drawString(var1, toOrbDigits(String::valueOf(this->upgradePoints)), 79, 32, 1);",
         1,
     )
 
     # 8. 底栏加高到 32px，文字居中在 kScreenH - 23，软键内收 24px
-    txt = txt.replace("this->setClip(var1, (-uiX()), 0, viewW, kScreenH - 14);", "this->setClip(var1, (-uiX()), 0, viewW, kScreenH - 32);")
+    txt = txt.replace("this->setClip(var1, (-uiX()), 0, viewW, kScreenH - 14);", "this->setClip(var1, (-uiX()), 0, viewW, kScreenH);")
     txt = txt.replace(
 """  var1->fillRect((-uiX()), (kScreenH - 25), viewW, 24);
   var1->setColor(9787452);
@@ -159,7 +163,9 @@ String toOrbDigits(const String& s) {
   }
   this->setClip(var1, (-uiX()), 0, viewW, kScreenH);
   this->setFont(this->titleFont);
+  this->forceRawAscii = true;
   this->drawString(var1, this->getString(274), halfWidth, (this->menuSprites[0]->height + this->menuSprites[1]->height) + 2, 1);
+  this->forceRawAscii = false;
   this->setFont(this->menuFont);""",
             1,
         )
@@ -175,6 +181,10 @@ String toOrbDigits(const String& s) {
         txt,
     )
 
+    txt = txt.replace(
+        "if (((this->topBar == this->topBarTarget) && (state == 101)))",
+        "if (((this->topBar == this->topBarTarget) && (state == 101)))",
+    )
     # 10. 强化界面靠左全屏铺满 + 右侧居中 + 原版红魂数字
     txt = txt.replace(
         "Engine::drawRgbAlias(var1, firePixels, 0, this->fireWidth(), (var2 ? (var3 - uiX()) : var3), var4, (var2 ? (viewW - ((this->iy - (this->iy >> 2)) + 1)) : jlang::min<int>((int)((240 - ((this->iy - (this->iy >> 2)) + 1))), (int)((240 - var3)))), 140, false);",
@@ -258,6 +268,33 @@ String toOrbDigits(const String& s) {
 }
 """
         txt = txt[:s_idx] + new_upgrade + txt[e_idx:]
+
+    txt = txt.replace(
+        "this->drawBottomBar(var1, 174, 197);",
+        "this->drawBottomBar(var1, 174, (-1));",
+    )
+    txt = txt.replace(
+        "this->drawBottomBar(var1, (-1), 197);",
+        "this->drawBottomBar(var1, (-1), (-1));",
+    )
+
+# 11. 101/105 底栏隐藏右下角菜单提示
+
+
+
+# 12. 底栏不再显示菜单 (197)（单一正则，幂等）
+    txt = re.sub(r'(drawBottomBar\([^,]+,\s*[^,]+,\s*)(?:197|\(197\))(\s*\);)', r'\1(-1)\2', txt)
+
+# 13. 正常游玩 (case 100) 隐藏底栏，保留主界面/对话/教程/设置/强化底栏
+    txt = re.sub(
+        r'(case 100:\s*(?:\n\s*)?if \(this->iF\) \{\s*(?:\n\s*)?)this->drawBottomBar\([^;]+\);',
+        r'\1/* hidden in gameplay */',
+        txt,
+    )
+
+
+# 14. 已移除 HUD 无条件偏移，避免教程/状态切换串位
+
 
     path.write_text(txt, encoding="utf-8")
 

@@ -189,6 +189,7 @@ class Engine {
 
   // Font.
   Arr<Sprite*> font_;
+  bool forceRawAscii = false;
   Sprite* findGlyph(char16_t c);
   bool bottomZhDraw_ = false;
 

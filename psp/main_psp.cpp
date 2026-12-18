@@ -108,15 +108,17 @@ struct Controls {
     else pad.Lx = pad.Ly = 128;
     suppress &= pad.Buttons;
     unsigned b = pad.Buttons & ~suppress;
-    bool menu = Game::state != 100;
+    const bool in_gameplay = (Game::state == 100);
+    const bool in_play_overlay = (Game::state == 101 || Game::state == 105);
+    const bool allow_circle_cancel = (!in_gameplay && !in_play_overlay);
     bool now[] = {
-      (b & PSP_CTRL_UP) || pad.Ly < 64 || (!menu && (b & PSP_CTRL_CROSS)),
-      (b & PSP_CTRL_DOWN) || pad.Ly > 192 || (!menu && (b & PSP_CTRL_CIRCLE)),
+      (b & PSP_CTRL_UP) || pad.Ly < 64,
+      (b & PSP_CTRL_DOWN) || pad.Ly > 192,
       (b & PSP_CTRL_LEFT) || pad.Lx < 64,
       (b & PSP_CTRL_RIGHT) || pad.Lx > 192,
       (b & PSP_CTRL_SQUARE) != 0,
-      (b & (PSP_CTRL_TRIANGLE | PSP_CTRL_RTRIGGER)) || (menu && (b & PSP_CTRL_CROSS)),
-      (b & PSP_CTRL_START) || (menu && (b & PSP_CTRL_CIRCLE)),
+      (b & (PSP_CTRL_TRIANGLE | PSP_CTRL_RTRIGGER)) || (!in_gameplay && (b & PSP_CTRL_CROSS)),
+      (b & PSP_CTRL_START) != 0 || (allow_circle_cancel && (b & PSP_CTRL_CIRCLE)),
       (b & (PSP_CTRL_LTRIGGER | PSP_CTRL_SELECT)) != 0,
     };
     for (int i = 0; i < 8; ++i) {
