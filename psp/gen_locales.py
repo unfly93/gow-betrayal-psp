@@ -21,7 +21,7 @@ def read_strings(path):
     return rows
 
 def read_zh_sample():
-    zh_path = Path("/home/gow-betrayal-jar/gow_zh_sample.tsv")
+    zh_path = Path(__file__).with_name("gow_zh_sample.tsv")
     out = {}
     if zh_path.exists():
         for line in zh_path.read_text(encoding="utf-8").splitlines():

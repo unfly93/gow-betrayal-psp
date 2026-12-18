@@ -3,7 +3,7 @@ CORE = ../src
 THIRD = ../third_party
 PYTHON ?= python3
 VPATH = $(CORE):$(CORE)/gen:$(THIRD)/stb
-OBJS = main_psp.o intro_psp.o audio_psp.o locale_psp.o engine.o scene.o gfx.o jrt.o platform.o \
+OBJS = main_psp.o intro_psp.o audio_psp.o locale_psp.o zh_psp.o engine.o scene.o gfx.o jrt.o platform.o \
        GamePsp.o $(filter-out Game.o,$(notdir $(patsubst %.cpp,%.o,$(wildcard $(CORE)/gen/*.cpp)))) \
        stb_image_impl.o
 INCDIR = $(CORE) $(THIRD)/stb
