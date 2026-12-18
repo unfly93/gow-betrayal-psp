@@ -19,10 +19,10 @@ clean:
 
 # Host-side checks. No PSP toolchain is required for these.
 test:
-	$(MAKE) -C psp locale_strings.inc
+	$(PYTHON) psp/gen_locales.py psp/locales.tsv psp/controls_psp.tsv psp/locale_strings.inc
 	$(CXX) -std=c++17 -O2 -Wall -Wextra -fsanitize=undefined \
 		-Isrc -Ipsp psp/test_blit.cpp src/gfx.cpp -o /tmp/gow-test-blit
 	/tmp/gow-test-blit
 	$(CXX) -std=c++17 -O2 -Wall -Wextra -fsanitize=undefined \
-		-Isrc -Ipsp psp/test_locales.cpp psp/locale_psp.cpp -o /tmp/gow-test-locales
+		-Isrc -Ipsp psp/test_locales.cpp psp/locale_psp.cpp psp/zh_psp.cpp src/gfx.cpp -o /tmp/gow-test-locales
 	/tmp/gow-test-locales

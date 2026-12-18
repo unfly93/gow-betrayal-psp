@@ -37,8 +37,9 @@ include $(PSPSDK)/lib/build.mak
 
 $(PSP_EBOOT): $(ART_FILES) Makefile
 
-GamePsp.cpp: $(CORE)/gen/Game.cpp ../tools/gow_psp_patches.py
+GamePsp.cpp: $(CORE)/gen/Game.cpp ../tools/gow_psp_patches.py patch_game_psp.py
 	$(PYTHON) ../tools/gow_psp_patches.py $< $@
+	$(PYTHON) patch_game_psp.py $@
 
 locale_psp.o: locale_strings.inc
 locale_strings.inc: locales.tsv controls_psp.tsv gen_locales.py

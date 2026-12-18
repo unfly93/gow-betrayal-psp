@@ -16,7 +16,7 @@ struct ZhGlyph {
 };
 
 // Map nodes never move: every Sprite's Image pointer stays valid.
-std::map<std::pair<const Image*, uint32_t>, ZhGlyph> zhGlyphs;
+std::map<std::pair<uint64_t, uint32_t>, ZhGlyph> zhGlyphs;
 
 uint32_t rowInk(const Sprite& source, int y) {
   int best = -1;
@@ -32,6 +32,18 @@ uint32_t rowInk(const Sprite& source, int y) {
     }
   }
   return color;
+}
+
+uint64_t fontInkSignature(const Sprite& exemplar) {
+  const int exH = std::max(1, (int)exemplar.height);
+  uint64_t h = 14695981039346656037ull;
+  for (int y = 0; y < 16; ++y) {
+    const int sampleY = std::clamp(y * exH / 16, 0, exH - 1);
+    const uint32_t ink = rowInk(exemplar, sampleY);
+    h ^= (uint64_t)ink;
+    h *= 1099511628211ull;
+  }
+  return h ? h : 1ull;
 }
 
 Sprite* drawPsButton(char16_t c) {
@@ -123,7 +135,7 @@ Sprite* drawPsButton(char16_t c) {
 
   // PSP 肩键 L / R (19x15) 与 START / SELECT 胶囊键
   if (c >= 0xE001 && c <= 0xE004) {
-    auto [it, fresh] = zhGlyphs.try_emplace({nullptr, (32u << 16) | uint32_t(c)});
+    auto [it, fresh] = zhGlyphs.try_emplace({0ull, (32u << 16) | uint32_t(c)});
     auto& g = it->second;
     if (!fresh) return &g.sprite;
 
@@ -199,7 +211,7 @@ Sprite* drawPsButton(char16_t c) {
 
   // PSP 十字方向键: { 上, } 下, [ 左, ] 右 (15x15)
   if (c == u'{' || c == u'}' || c == u'[' || c == u']') {
-    auto [it, fresh] = zhGlyphs.try_emplace({nullptr, (32u << 16) | uint32_t(c)});
+    auto [it, fresh] = zhGlyphs.try_emplace({0ull, (32u << 16) | uint32_t(c)});
     auto& g = it->second;
     if (!fresh) return &g.sprite;
 
@@ -250,7 +262,7 @@ Sprite* drawPsButton(char16_t c) {
   else if (c == u'△') { sym = kTriangle; colC = nativeColor(0xff48e29au); colD = nativeColor(0xff287c58u); }
   else return nullptr;
 
-  auto [it, fresh] = zhGlyphs.try_emplace({nullptr, (32u << 16) | uint32_t(c)});
+  auto [it, fresh] = zhGlyphs.try_emplace({0ull, (32u << 16) | uint32_t(c)});
   auto& g = it->second;
   if (!fresh) return &g.sprite;
 
@@ -298,7 +310,7 @@ Sprite* zhDrawnGlyph(char16_t c, const Sprite* exemplar) {
   if (!exemplar || !exemplar->sheet) return nullptr;
 
   if (c == u'\u3000') {
-    auto [it, fresh] = zhGlyphs.try_emplace({nullptr, (16u << 16) | uint32_t(c)});
+    auto [it, fresh] = zhGlyphs.try_emplace({0ull, (16u << 16) | uint32_t(c)});
     auto& g = it->second;
     if (!fresh) return &g.sprite;
     g.image.w = 16;
@@ -322,7 +334,7 @@ Sprite* zhDrawnGlyph(char16_t c, const Sprite* exemplar) {
       [](const ZhGlyph16& g, char16_t v) { return g.code < v; });
   if (zh16It == std::end(kZhGlyphs16) || zh16It->code != c) return nullptr;
 
-  auto [it, fresh] = zhGlyphs.try_emplace({exemplar->sheet, (16u << 16) | uint32_t(c)});
+  auto [it, fresh] = zhGlyphs.try_emplace({fontInkSignature(*exemplar), (16u << 16) | uint32_t(c)});
   auto& g = it->second;
   if (!fresh) return &g.sprite;
 

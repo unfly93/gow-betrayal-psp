@@ -812,11 +812,6 @@ void Engine::setFont(const Arr<Sprite*>& font) {
 }
 
 Sprite* Engine::findGlyph(char16_t c) {
-  if (forceRawAscii && ((c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z')) && font_ != nullptr) {
-    const int idx = (int)c;
-    if (idx >= 0 && idx < font_.length() && font_[idx] != nullptr) return font_[idx];
-  }
-
   auto findRaw = [&](char16_t ch) -> Sprite* {
     if (font_ == nullptr) return nullptr;
     int lo = 0, hi = font_.length() - 1;
@@ -831,16 +826,20 @@ Sprite* Engine::findGlyph(char16_t c) {
   };
 #ifdef __PSP__
   if (c >= 0xE010 && c <= 0xE019) return findRaw((char16_t)(u'0' + (c - 0xE010)));
+  if (c >= 0xE020 && c <= 0xE029 && font_ != nullptr) {
+    Sprite* ex = findRaw(u'E');
+    if (Sprite* s = pspDrawnGlyph((char16_t)(u'0' + (c - 0xE020)), fontHeight(), ex)) return s;
+  }
   if (font_ != nullptr && (c >= 0x80 || (c >= 0xE001 && c <= 0xE019)) && c != u'[' && c != u']' && c != u'{' && c != u'}' && c != 0x5c && c != u'|' && c != u'~' && c != u'□' && c != u'×' && c != u'○' && c != u'△' && pspHasChineseGlyph(c)) {
     Sprite* ex = findRaw(pspSmallCap(c) ? u'e' : u'E');
     if (!ex) ex = findRaw(u'E');
     if (Sprite* s = pspDrawnGlyph(c, fontHeight(), ex)) return s;
   }
-#endif
   if (c == u'[' || c == u']' || c == u'{' || c == u'}') {
     Sprite* ex = findRaw(u'E');
     if (Sprite* s = pspDrawnGlyph(c, fontHeight(), ex)) return s;
   }
+#endif
   if (Sprite* raw = findRaw(c)) return raw;
 #ifdef __PSP__
   if (font_ != nullptr && ((c >= 0x0400 && c <= 0x04ff) || c == u'«' || c == u'»' || c == u'—' ||

@@ -19,7 +19,7 @@ using namespace gow;
 constexpr int rate = 44100, block = 512;
 constexpr int packedBytes = kPspWidth * kScreenH * sizeof(uint16_t);
 constexpr int bufferBytes = kPspPitch * kScreenH * sizeof(uint16_t);
-constexpr unsigned skipButtons = PSP_CTRL_START;
+constexpr unsigned skipButtons = PSP_CTRL_START | PSP_CTRL_CROSS;
 
 uint32_t word(const uint8_t* p) {
   return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;

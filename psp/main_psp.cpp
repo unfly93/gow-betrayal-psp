@@ -112,8 +112,8 @@ struct Controls {
     const bool in_play_overlay = (Game::state == 101 || Game::state == 105);
     const bool allow_circle_cancel = (!in_gameplay && !in_play_overlay);
     bool now[] = {
-      (b & PSP_CTRL_UP) || pad.Ly < 64,
-      (b & PSP_CTRL_DOWN) || pad.Ly > 192,
+      (b & PSP_CTRL_UP) || pad.Ly < 64 || (in_gameplay && (b & PSP_CTRL_CROSS)),
+      (b & PSP_CTRL_DOWN) || pad.Ly > 192 || (in_gameplay && (b & PSP_CTRL_CIRCLE)),
       (b & PSP_CTRL_LEFT) || pad.Lx < 64,
       (b & PSP_CTRL_RIGHT) || pad.Lx > 192,
       (b & PSP_CTRL_SQUARE) != 0,

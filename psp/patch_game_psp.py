@@ -16,6 +16,13 @@ String toOrbDigits(const String& s) {
   }
   return String(out.c_str());
 }
+String toZhDigits(const String& s) {
+  std::u16string out = s.str();
+  for (char16_t& ch : out) {
+    if (ch >= u'0' && ch <= u'9') ch = (char16_t)(0xE020 + (ch - u'0'));
+  }
+  return String(out.c_str());
+}
 }  // namespace
 
 """
@@ -122,29 +129,31 @@ String toOrbDigits(const String& s) {
         1,
     )
 
-    # 7. HUD 红魂数字使用原版数字并上移至 y=30
+    # 7. HUD 红魂数字使用原版数字并上移至 y=32
     txt = txt.replace(
         "this->drawString(var1, String::valueOf(this->upgradePoints), 79, 33, 1);",
         "this->drawString(var1, toOrbDigits(String::valueOf(this->upgradePoints)), 79, 32, 1);",
         1,
     )
 
-    # 8. 底栏加高到 32px，文字居中在 kScreenH - 23，软键内收 24px
+    # 8. 底栏加高到 32px（战斗态不画底栏），文字居中在 kScreenH - 23，软键内收 24px
     txt = txt.replace("this->setClip(var1, (-uiX()), 0, viewW, kScreenH - 14);", "this->setClip(var1, (-uiX()), 0, viewW, kScreenH);")
     txt = txt.replace(
-"""  var1->fillRect((-uiX()), (kScreenH - 25), viewW, 24);
+"""  var1->fillRect((-uiX()), (kScreenH - 14), viewW, 14);
   var1->setColor(9787452);
-  var1->drawLine((-uiX()), (kScreenH - 25), (240 + uiX()), (kScreenH - 25));
+  var1->drawLine((-uiX()), (kScreenH - 14), (240 + uiX()), (kScreenH - 14));
   var1->setColor(4269078);
-  var1->drawLine((-uiX()), (kScreenH - 23), (240 + uiX()), (kScreenH - 23));""",
-"""  var1->fillRect((-uiX()), (kScreenH - 32), viewW, 32);
-  var1->setColor(9787452);
-  var1->drawLine((-uiX()), (kScreenH - 32), (240 + uiX()), (kScreenH - 32));
-  var1->setColor(4269078);
-  var1->drawLine((-uiX()), (kScreenH - 30), (240 + uiX()), (kScreenH - 30));""",
+  var1->drawLine((-uiX()), (kScreenH - 13), (240 + uiX()), (kScreenH - 13));""",
+"""  if (state != 100) {
+    var1->fillRect((-uiX()), (kScreenH - 32), viewW, 32);
+    var1->setColor(9787452);
+    var1->drawLine((-uiX()), (kScreenH - 32), (240 + uiX()), (kScreenH - 32));
+    var1->setColor(4269078);
+    var1->drawLine((-uiX()), (kScreenH - 30), (240 + uiX()), (kScreenH - 30));
+  }""",
         1,
     )
-    txt = txt.replace("(((kScreenH - 25) + halfLineHeight) - 7)", "(kScreenH - 23)")
+    txt = txt.replace("(((kScreenH - 14) + halfLineHeight) - 6)", "(kScreenH - 23)")
     txt = txt.replace("(kScreenH - 13)", "(kScreenH - 30)")
     txt = txt.replace("(this->stringWidth(var5) + 3) : (-3)", "(this->stringWidth(var5) + 24) : (-24)", 1)
 
@@ -163,9 +172,7 @@ String toOrbDigits(const String& s) {
   }
   this->setClip(var1, (-uiX()), 0, viewW, kScreenH);
   this->setFont(this->titleFont);
-  this->forceRawAscii = true;
   this->drawString(var1, this->getString(274), halfWidth, (this->menuSprites[0]->height + this->menuSprites[1]->height) + 2, 1);
-  this->forceRawAscii = false;
   this->setFont(this->menuFont);""",
             1,
         )
@@ -181,10 +188,6 @@ String toOrbDigits(const String& s) {
         txt,
     )
 
-    txt = txt.replace(
-        "if (((this->topBar == this->topBarTarget) && (state == 101)))",
-        "if (((this->topBar == this->topBarTarget) && (state == 101)))",
-    )
     # 10. 强化界面靠左全屏铺满 + 右侧居中 + 原版红魂数字
     txt = txt.replace(
         "Engine::drawRgbAlias(var1, firePixels, 0, this->fireWidth(), (var2 ? (var3 - uiX()) : var3), var4, (var2 ? (viewW - ((this->iy - (this->iy >> 2)) + 1)) : jlang::min<int>((int)((240 - ((this->iy - (this->iy >> 2)) + 1))), (int)((240 - var3)))), 140, false);",
@@ -269,32 +272,23 @@ String toOrbDigits(const String& s) {
 """
         txt = txt[:s_idx] + new_upgrade + txt[e_idx:]
 
-    txt = txt.replace(
-        "this->drawBottomBar(var1, 174, 197);",
-        "this->drawBottomBar(var1, 174, (-1));",
-    )
-    txt = txt.replace(
-        "this->drawBottomBar(var1, (-1), 197);",
-        "this->drawBottomBar(var1, (-1), (-1));",
-    )
-
-# 11. 101/105 底栏隐藏右下角菜单提示
-
-
-
 # 12. 底栏不再显示菜单 (197)（单一正则，幂等）
     txt = re.sub(r'(drawBottomBar\([^,]+,\s*[^,]+,\s*)(?:197|\(197\))(\s*\);)', r'\1(-1)\2', txt)
 
-# 13. 正常游玩 (case 100) 隐藏底栏，保留主界面/对话/教程/设置/强化底栏
+# 13. 正常游玩 (case 100) 不画底栏与软键，每帧仅浮空绘制献祭门/连击/竞技场计数
     txt = re.sub(
-        r'(case 100:\s*(?:\n\s*)?if \(this->iF\) \{\s*(?:\n\s*)?)this->drawBottomBar\([^;]+\);',
-        r'\1/* hidden in gameplay */',
+        r'case 100:\s*\n\s*if \(this->iF\) \{\s*\n\s*this->drawBottomBar\([^;]+\);\s*\n\s*return;\s*\n\s*\}',
+        'case 100:\n          this->drawBottomBar(var1, (-1), (-1));\n          return;',
         txt,
+        count=1,
     )
 
-
-# 14. 已移除 HUD 无条件偏移，避免教程/状态切换串位
-
+    # 14. 连击数数字使用 16px 点阵字体，与“连击数”风格统一（其他地方不变）
+    txt = txt.replace(
+        "this->drawString(var1, (jstr((jstr(comboHits) + jstr(String(u\" \")))) + jstr(this->getString(171))), 120, (kScreenH - 23), 1);",
+        "this->drawString(var1, (jstr((jstr(toZhDigits(String::valueOf(comboHits))) + jstr(String(u\" \")))) + jstr(this->getString(171))), 120, (kScreenH - 23), 1);",
+        1,
+    )
 
     path.write_text(txt, encoding="utf-8")
 
