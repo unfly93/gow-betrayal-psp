@@ -765,7 +765,7 @@ void Engine::loadStringTable(int id) {
 #ifdef __PSP__
   localizationBank_ = id;
   // English supplies non-translatable script markers and original credits.
-  if (id == kRussianBank || id == kUkrainianBank) id = 10240;
+  if (id == kRussianBank || id == kUkrainianBank || id == kSimpChineseBank) id = 10240;
 #endif
   if (id == -1) {
     stringBytes_.clear();
@@ -812,19 +812,36 @@ void Engine::setFont(const Arr<Sprite*>& font) {
 }
 
 Sprite* Engine::findGlyph(char16_t c) {
-  int lo = 0, hi = font_.length() - 1;
-  while (lo <= hi) {
-    int mid = (lo + hi) >> 1;
-    char16_t v = (char16_t)font_[mid]->charCode;
-    if (v < c) lo = mid + 1;
-    else if (v > c) hi = mid - 1;
-    else return font_[mid];
+  auto findRaw = [&](char16_t ch) -> Sprite* {
+    if (font_ == nullptr) return nullptr;
+    int lo = 0, hi = font_.length() - 1;
+    while (lo <= hi) {
+      int mid = (lo + hi) >> 1;
+      char16_t v = (char16_t)font_[mid]->charCode;
+      if (v < ch) lo = mid + 1;
+      else if (v > ch) hi = mid - 1;
+      else return font_[mid];
+    }
+    return nullptr;
+  };
+#ifdef __PSP__
+  if (c >= 0xE010 && c <= 0xE019) return findRaw((char16_t)(u'0' + (c - 0xE010)));
+  if (font_ != nullptr && c != u'[' && c != u']' && c != u'{' && c != u'}' && c != 0x5c && c != u'|' && c != u'~' && c != u'□' && c != u'×' && c != u'○' && c != u'△' && pspHasChineseGlyph(c)) {
+    Sprite* ex = findRaw(pspSmallCap(c) ? u'e' : u'E');
+    if (!ex) ex = findRaw(u'E');
+    if (Sprite* s = pspDrawnGlyph(c, fontHeight(), ex)) return s;
   }
+#endif
+  if (c == u'[' || c == u']' || c == u'{' || c == u'}') {
+    Sprite* ex = findRaw(u'E');
+    if (Sprite* s = pspDrawnGlyph(c, fontHeight(), ex)) return s;
+  }
+  if (Sprite* raw = findRaw(c)) return raw;
 #ifdef __PSP__
   if (font_ != nullptr && ((c >= 0x0400 && c <= 0x04ff) || c == u'«' || c == u'»' || c == u'—' ||
-                           c == u'’' || c == u'×' || c == u'□' || c == u'○' || c == u'△')) {
-    if (auto twin = pspLatinTwin(c)) return findGlyph(twin);
-    return pspDrawnGlyph(c, fontHeight(), findGlyph(pspSmallCap(c) ? u'e' : u'E'));
+                           c == u'’' || c == u'×' || c == u'□' || c == u'○' || c == u'△' || (c >= 0xE001 && c <= 0xE004))) {
+    if (auto twin = pspLatinTwin(c)) return findRaw(twin);
+    return pspDrawnGlyph(c, fontHeight(), findRaw(pspSmallCap(c) ? u'e' : u'E'));
   }
 #endif
   return nullptr;
@@ -853,7 +870,7 @@ int Engine::charsWidth(const Arr<char16_t>& s, int off, int len) {
 }
 
 int Engine::fontBaseline() { return font_ != nullptr ? font_[1]->metric : 10; }
-int Engine::fontHeight() { return font_ != nullptr ? font_[0]->metric : 12; }
+int Engine::fontHeight() { return font_ != nullptr ? std::max<int>(font_[0]->metric, 19) : 19; }
 
 void Engine::drawString(Graphics* g, const String& s, int off, int len, int x, int y, int anchor) {
   Arr<char16_t> a(len);

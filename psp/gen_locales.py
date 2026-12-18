@@ -20,6 +20,19 @@ def read_strings(path):
         rows[index] = (ru.replace(r"\n", "\n"), uk.replace(r"\n", "\n"))
     return rows
 
+def read_zh_sample():
+    zh_path = Path("/home/gow-betrayal-jar/gow_zh_sample.tsv")
+    out = {}
+    if zh_path.exists():
+        for line in zh_path.read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            k, v = line.split("|", 1)
+            idx = int(k)
+            if 0 <= idx < 293 and v:
+                out[idx] = v.replace(r"\n", "\n")
+    return out
+
 
 def read_controls(path):
     languages = {}
@@ -58,6 +71,11 @@ if __name__ == "__main__":
         for index in range(293):
             result.append(f"  {literal(rows[index][column] if index in rows else None)},  // {index}\n")
         result.append("};\n")
+    zh_rows = read_zh_sample()
+    result.append("static constexpr const char16_t* kSimpChinese[293] = {\n")
+    for index in range(293):
+        result.append(f"  {literal(zh_rows.get(index))},  // {index}\n")
+    result.append("};\n")
     result.append("static constexpr int kControlIds[] = {" + ", ".join(map(str, CONTROL_IDS)) + "};\n")
     for language in CONTROL_LANGUAGES:
         result.append(f"static constexpr const char16_t* k{language}Controls[] = {{\n")

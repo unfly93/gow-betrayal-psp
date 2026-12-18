@@ -35,7 +35,7 @@ namespace {
 constexpr const char* kBuild = "psp-008";
 constexpr int kFrameBytes = kPspPitch * kScreenH * sizeof(uint32_t);
 static_assert(2 * kFrameBytes <= 2 * 1024 * 1024, "Must fit in PSP-1000 VRAM");
-int fps = 25;
+int fps = 30;
 std::atomic<bool> exiting{false}, sleeping{false};
 
 void log(const char* message) {
@@ -151,9 +151,9 @@ String Port::label(int row) {
     if (row == 1) return String(u"Масштаб: 1:1");
     return String(fps == 30 ? u"Кадри: 30" : u"Кадри: 25");
   }
-  if (row == 0) return String(u"Screen: 480x272");
-  if (row == 1) return String(u"Pixel scale: 1:1");
-  return String(fps == 30 ? u"FPS: 30" : u"FPS: 25");
+  if (row == 0) return String(u"屏幕: 480x272");
+  if (row == 1) return String(u"缩放: 1:1");
+  return String(fps == 30 ? u"帧率: 30" : u"帧率: 25");
 }
 void Port::change(int row, int) {
   if (row == 2) fps = fps == 30 ? 25 : 30;
@@ -197,12 +197,9 @@ int main(int argc, char** argv) {
     if (!game.ok() || !game.supportedBuild()) {
       showError("Missing or incompatible data/ banks.\nUse the K800i 1.4.20 JAR with prepare_data.py.");
     } else {
-      Game::languageStringBanks = Arr<int>::make(10240, 12288, 33792, 29696, 30720, 32768,
-                                                kRussianBank, kUkrainianBank);
-      Game::languageNameStrings = Arr<int>::make(23, 24, 21, 20, 22, 19, kRussianName, kUkrainianName);
-      auto language = Engine::readRecord(kLanguageRecord);
-      if (language.length() == 1 && language[0] >= 0 && language[0] < Game::languageStringBanks.length())
-        Game::languageIndex = language[0];
+      Game::languageStringBanks = Arr<int>::make(kSimpChineseBank);
+      Game::languageNameStrings = Arr<int>::make(kSimpChineseName);
+      Game::languageIndex = 0;
       Surface screen(kPspWidth, kScreenH);
       Video video;
       Controls input;
