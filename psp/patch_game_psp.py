@@ -290,6 +290,20 @@ String toZhDigits(const String& s) {
         1,
     )
 
+    # 15. 修复帮助/制作人员滚动框高度（避免被 32px 底栏遮挡）与对话顶部裁剪
+    assert "this->a(var1, var2, 17, 42, 200, 250, this->hU);" in txt, "未找到滚动框高度锚点"
+    txt = txt.replace(
+        "this->a(var1, var2, 17, 42, 200, 250, this->hU);",
+        "this->a(var1, var2, 17, 42, 200, kScreenH - 80, this->hU);",
+        1,
+    )
+    assert "this->setClip(var1, (-uiX()), hX, viewW, hZ);" in txt, "未找到对话裁剪锚点"
+    txt = txt.replace(
+        "this->setClip(var1, (-uiX()), hX, viewW, hZ);",
+        "this->setClip(var1, (-uiX()), hX - 4, viewW, hZ + 4);",
+        1,
+    )
+
     path.write_text(txt, encoding="utf-8")
 
 if __name__ == "__main__":

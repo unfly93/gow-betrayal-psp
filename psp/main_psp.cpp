@@ -101,11 +101,16 @@ class Video {
 struct Controls {
   bool sent[8]{};
   unsigned suppress = 0;
+  int last_state = -1;
   static constexpr int codes[] = {-1, -2, -3, -4, -5, -6, -7, 35};
   void poll(Game& game, bool reset = false) {
     SceCtrlData pad{};
     if (!reset) sceCtrlPeekBufferPositive(&pad, 1);
     else pad.Lx = pad.Ly = 128;
+    if (!reset && last_state != 100 && Game::state == 100) {
+      suppress |= pad.Buttons & (PSP_CTRL_CROSS | PSP_CTRL_CIRCLE | PSP_CTRL_SQUARE | PSP_CTRL_TRIANGLE | PSP_CTRL_RTRIGGER);
+    }
+    last_state = Game::state;
     suppress &= pad.Buttons;
     unsigned b = pad.Buttons & ~suppress;
     const bool in_gameplay = (Game::state == 100);
