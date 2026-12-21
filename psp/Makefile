@@ -1,3 +1,4 @@
+.DELETE_ON_ERROR:
 TARGET = gow_betrayal
 CORE = ../src
 THIRD = ../third_party
@@ -38,11 +39,12 @@ include $(PSPSDK)/lib/build.mak
 $(PSP_EBOOT): $(ART_FILES) Makefile
 
 GamePsp.cpp: $(CORE)/gen/Game.cpp ../tools/gow_psp_patches.py patch_game_psp.py
-	$(PYTHON) ../tools/gow_psp_patches.py $< $@
-	$(PYTHON) patch_game_psp.py $@
+	$(PYTHON) ../tools/gow_psp_patches.py $< $@.tmp
+	$(PYTHON) patch_game_psp.py $@.tmp
+	mv -f $@.tmp $@
 
 locale_psp.o: locale_strings.inc
-locale_strings.inc: locales.tsv controls_psp.tsv gen_locales.py
-	$(PYTHON) gen_locales.py locales.tsv controls_psp.tsv $@
+locale_strings.inc: locales.tsv controls_psp.tsv gow_zh_sample.tsv zh_glyphs_16.inc gen_locales.py
+	$(PYTHON) gen_locales.py locales.tsv controls_psp.tsv $@ --zh gow_zh_sample.tsv --glyphs zh_glyphs_16.inc
 
 -include $(OBJS:.o=.d)

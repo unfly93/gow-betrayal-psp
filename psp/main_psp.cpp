@@ -134,11 +134,13 @@ struct Controls {
     const bool stick_u = in_gameplay ? (dy < -80 && ady > adx) : (dy < -64);
     const bool stick_d = in_gameplay ? (dy > 80 && ady > adx) : (dy > 64);
     const bool l_held = (b & PSP_CTRL_LTRIGGER) != 0;
+    const bool l_edge = (edge & PSP_CTRL_LTRIGGER) != 0;
     const bool r_held = (b & PSP_CTRL_RTRIGGER) != 0;
     const bool r_edge = (edge & PSP_CTRL_RTRIGGER) != 0;
     const bool tri_edge = (edge & PSP_CTRL_TRIANGLE) != 0;
     if (!r_held) r_consumed_by_combo = false;
     if (in_gameplay) {
+      if (l_edge) Engine::blockPressed = true;
       if (l_held && r_edge) {
         Engine::switchMagicPressed = true;
         r_consumed_by_combo = true;
@@ -151,6 +153,7 @@ struct Controls {
     } else {
       r_consumed_by_combo = false;
       Engine::blockHeld = false;
+      Engine::blockPressed = false;
       Engine::magicHeld = false;
       Engine::switchMagicPressed = false;
       Engine::switchWeaponPressed = false;

@@ -19,7 +19,7 @@ clean:
 
 # Host-side checks. No PSP toolchain is required for these.
 test:
-	$(PYTHON) psp/gen_locales.py psp/locales.tsv psp/controls_psp.tsv psp/locale_strings.inc
+	$(PYTHON) psp/gen_locales.py psp/locales.tsv psp/controls_psp.tsv psp/locale_strings.inc --zh psp/gow_zh_sample.tsv --glyphs psp/zh_glyphs_16.inc
 	$(CXX) -std=c++17 -O2 -Wall -Wextra -fsanitize=undefined \
 		-Isrc -Ipsp psp/test_blit.cpp src/gfx.cpp -o /tmp/gow-test-blit
 	/tmp/gow-test-blit

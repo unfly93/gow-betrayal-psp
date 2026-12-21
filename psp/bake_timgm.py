@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Render a local K800i JAR's MIDI with TimGM6mb and pack mono IMA ADPCM for PSP."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import io
 import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 from zipfile import ZipFile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_data import BANKS
 
 RATE = 22050
@@ -57,11 +60,14 @@ def duration(data):
             raise ValueError("Missing MIDI track")
         t = io.BytesIO(f.read(struct.unpack(">I", f.read(4))[0]))
 
-        def byte():
-            b = t.read(1)
-            if not b:
+        def read_exact(n):
+            buf = t.read(n)
+            if len(buf) != n:
                 raise ValueError("Truncated MIDI event")
-            return b[0]
+            return buf
+
+        def byte():
+            return read_exact(1)[0]
 
         def vlq():
             value = 0
@@ -78,13 +84,13 @@ def duration(data):
             b = byte()
             if b == 255:
                 kind, size = byte(), vlq()
-                payload = t.read(size)
+                payload = read_exact(size)
                 if kind == 81 and size == 3:
                     tempos.append((tick, int.from_bytes(payload, "big")))
                 if kind == 47:
                     break
             elif b in (240, 247):
-                t.read(vlq())
+                read_exact(vlq())
                 status = 0
             else:
                 if b >= 128:
@@ -93,7 +99,7 @@ def duration(data):
                     t.seek(-1, io.SEEK_CUR)
                 if not 128 <= status < 240:
                     raise ValueError("Unsupported MIDI message")
-                t.read(1 if status >> 4 in (12, 13) else 2)
+                read_exact(1 if status >> 4 in (12, 13) else 2)
         end = max(end, tick)
     elapsed = previous = 0
     tempo = 500000
@@ -116,24 +122,25 @@ def wav_chunks(wav):
 
 
 def bake(jar, sf2, game, fluid, ffmpeg):
-    entries, blobs = [], []
     assets = list(midi_assets(jar))
     if len(assets) != 11:
         raise ValueError(f"Expected 11 K800i MIDI assets, found {len(assets)}")
-    offset = 8 + 16 * len(assets)
     with tempfile.TemporaryDirectory(prefix="gow-midi-") as d:
         tmp = Path(d)
-        mid, wav, adpcm = (tmp / f"track.{ext}" for ext in ("mid", "wav", "adpcm.wav"))
-        for bank, index, data in assets:
-            # Keep the MIDI loop boundary; include a short release tail for one-shots.
+        env = {**os.environ, "OMP_NUM_THREADS": "1"}
+
+        def render_one(item):
+            seq, (bank, index, data) = item
             samples = duration(data)
             tail_samples = samples + RATE // 8
             if not 0 < samples <= 120 * RATE:
                 raise ValueError(f"Unexpected MIDI duration in {bank}:{index}")
+            mid = tmp / f"track_{seq}.mid"
+            wav = tmp / f"track_{seq}.wav"
+            adpcm = tmp / f"track_{seq}.adpcm.wav"
             mid.write_bytes(data)
             subprocess.run([fluid, "-n", "-i", "-q", "-g", "0.65", "-r", str(RATE), "-F",
-                            str(wav), str(sf2), str(mid)], check=True,
-                           env={**os.environ, "OMP_NUM_THREADS": "1"})
+                            str(wav), str(sf2), str(mid)], check=True, env=env)
             subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", str(wav),
                             "-af", f"apad,atrim=end_sample={tail_samples}", "-ac", "1",
                             "-ar", str(RATE), "-c:a", "adpcm_ima_wav", "-block_size", str(BLOCK),
@@ -148,10 +155,19 @@ def bake(jar, sf2, game, fluid, ffmpeg):
                 raise ValueError("Unexpected IMA WAV size")
             if not any(blob):
                 raise ValueError(f"Silent MIDI render: {bank}:{index}")
-            entries.append((hash_midi(data), len(data), offset, samples))
-            blobs.append(blob)
-            print(f"{bank}:{index} {samples / RATE:.2f} s, {len(blob)} bytes")
-            offset += len(blob)
+            return bank, index, data, samples, blob
+
+        workers = min(len(assets), max(1, os.cpu_count() or 4))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            rendered = list(pool.map(render_one, enumerate(assets)))
+
+    entries, blobs = [], []
+    offset = 8 + 16 * len(assets)
+    for bank, index, data, samples, blob in rendered:
+        entries.append((hash_midi(data), len(data), offset, samples))
+        blobs.append(blob)
+        print(f"{bank}:{index} {samples / RATE:.2f} s, {len(blob)} bytes")
+        offset += len(blob)
     if len({row[:2] for row in entries}) != len(entries) or offset > MAX_PACK:
         raise ValueError("Duplicate MIDI fingerprint or pack exceeds PSP memory budget")
     path = game / "data" / "timgm.dat"

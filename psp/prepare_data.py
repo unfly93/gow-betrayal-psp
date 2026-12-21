@@ -10,7 +10,7 @@ BANKS = tuple(f"RP{i}" for i in range(1, 34) if i not in (11, 31))
 
 def prepare(jar: Path, game: Path) -> None:
     with ZipFile(jar) as z:
-        manifest = z.read("META-INF/MANIFEST.MF").decode("utf-8")
+        manifest = z.read("META-INF/MANIFEST.MF").decode("utf-8", errors="replace")
         if "MIDlet-Version: 1.4.20" not in manifest.splitlines():
             raise ValueError("Expected the Sony Ericsson K800i MIDlet 1.4.20")
         for bank in BANKS:
@@ -25,8 +25,10 @@ def prepare(jar: Path, game: Path) -> None:
         data = game / "data"
         data.mkdir(parents=True, exist_ok=True)
         for bank in BANKS:
-            with z.open(bank) as src, (data / bank).open("wb") as dst:
+            tmp = data / f"{bank}.tmp"
+            with z.open(bank) as src, tmp.open("wb") as dst:
                 shutil.copyfileobj(src, dst)
+            tmp.replace(data / bank)
     print(f"{len(BANKS)} original resource banks -> {data}")
 
 
