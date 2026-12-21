@@ -101,25 +101,75 @@ class Video {
 struct Controls {
   bool sent[8]{};
   unsigned suppress = 0;
+  unsigned prev_b = 0;
+  bool r_consumed_by_combo = false;
+  int last_state = -1;
   static constexpr int codes[] = {-1, -2, -3, -4, -5, -6, -7, 35};
   void poll(Game& game, bool reset = false) {
     SceCtrlData pad{};
     if (!reset) sceCtrlPeekBufferPositive(&pad, 1);
-    else pad.Lx = pad.Ly = 128;
-    suppress &= pad.Buttons;
-    unsigned b = pad.Buttons & ~suppress;
+    else {
+      pad.Lx = pad.Ly = 128;
+      prev_b = 0;
+      r_consumed_by_combo = false;
+    }
     const bool in_gameplay = (Game::state == 100);
+    const bool in_dialogue = (Game::state == 101);
     const bool in_play_overlay = (Game::state == 101 || Game::state == 105);
     const bool allow_circle_cancel = (!in_gameplay && !in_play_overlay);
+    if (!reset && last_state != 100 && in_gameplay) {
+      suppress |= pad.Buttons & (PSP_CTRL_CROSS | PSP_CTRL_CIRCLE | PSP_CTRL_SQUARE | PSP_CTRL_TRIANGLE | PSP_CTRL_RTRIGGER);
+    }
+    last_state = Game::state;
+    suppress &= pad.Buttons;
+    unsigned b = pad.Buttons & ~suppress;
+    const unsigned edge = b & ~prev_b;
+    prev_b = b;
+    const int dx = int(pad.Lx) - 128;
+    const int dy = int(pad.Ly) - 128;
+    const int adx = dx < 0 ? -dx : dx;
+    const int ady = dy < 0 ? -dy : dy;
+    const bool stick_l = dx < -64;
+    const bool stick_r = dx > 64;
+    const bool stick_u = in_gameplay ? (dy < -80 && ady > adx) : (dy < -64);
+    const bool stick_d = in_gameplay ? (dy > 80 && ady > adx) : (dy > 64);
+    const bool l_held = (b & PSP_CTRL_LTRIGGER) != 0;
+    const bool r_held = (b & PSP_CTRL_RTRIGGER) != 0;
+    const bool r_edge = (edge & PSP_CTRL_RTRIGGER) != 0;
+    const bool tri_edge = (edge & PSP_CTRL_TRIANGLE) != 0;
+    if (!r_held) r_consumed_by_combo = false;
+    if (in_gameplay) {
+      if (l_held && r_edge) {
+        Engine::switchMagicPressed = true;
+        r_consumed_by_combo = true;
+      }
+      if (l_held && tri_edge) Engine::switchWeaponPressed = true;
+      if (!l_held && tri_edge) Engine::heavyPressed = true;
+      if (!l_held && r_edge && !r_consumed_by_combo) Engine::magicPressed = true;
+      Engine::blockHeld = l_held;
+      Engine::magicHeld = !l_held && r_held && !r_consumed_by_combo;
+    } else {
+      r_consumed_by_combo = false;
+      Engine::blockHeld = false;
+      Engine::magicHeld = false;
+      Engine::switchMagicPressed = false;
+      Engine::switchWeaponPressed = false;
+      Engine::heavyPressed = false;
+      Engine::magicPressed = false;
+    }
+    const bool dlg_confirm = in_dialogue && (
+      (b & PSP_CTRL_CROSS) != 0 ||
+      (l_held && (b & (PSP_CTRL_RTRIGGER | PSP_CTRL_TRIANGLE)) != 0)
+    );
     bool now[] = {
-      (b & PSP_CTRL_UP) || pad.Ly < 64 || (in_gameplay && (b & PSP_CTRL_CROSS)),
-      (b & PSP_CTRL_DOWN) || pad.Ly > 192 || (in_gameplay && (b & PSP_CTRL_CIRCLE)),
-      (b & PSP_CTRL_LEFT) || pad.Lx < 64,
-      (b & PSP_CTRL_RIGHT) || pad.Lx > 192,
+      (b & PSP_CTRL_UP) || stick_u || (in_gameplay && (b & PSP_CTRL_CROSS)),
+      (b & PSP_CTRL_DOWN) || stick_d || (in_gameplay && (b & PSP_CTRL_CIRCLE)),
+      (b & PSP_CTRL_LEFT) || stick_l,
+      (b & PSP_CTRL_RIGHT) || stick_r,
       (b & PSP_CTRL_SQUARE) != 0,
-      (b & (PSP_CTRL_TRIANGLE | PSP_CTRL_RTRIGGER)) || (!in_gameplay && (b & PSP_CTRL_CROSS)),
+      dlg_confirm || (!in_gameplay && !in_dialogue && (b & PSP_CTRL_CROSS) != 0),
       (b & PSP_CTRL_START) != 0 || (allow_circle_cancel && (b & PSP_CTRL_CIRCLE)),
-      (b & (PSP_CTRL_LTRIGGER | PSP_CTRL_SELECT)) != 0,
+      (b & PSP_CTRL_SELECT) != 0,
     };
     for (int i = 0; i < 8; ++i) {
       if (sent[i] != now[i]) game.platformKey(codes[i], sent[i] = now[i]);
