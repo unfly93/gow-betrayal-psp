@@ -33,10 +33,35 @@ def run(emu: Path, game: Path, output: Path, stage: str, layout: str, skip_intro
          "--loglevel=3", str(copy / "EBOOT.PBP")], env=env, stdout=log, stderr=log
     ) as process:
         try:
-            def window():
-                return subprocess.check_output(
-                    ["xdotool", "search", "--onlyvisible", "--name", "God of War: Betrayal"], text=True
-                ).splitlines()[0]
+            boot_log = copy / "gow-psp.log"
+
+            def window(timeout: float = 5.0) -> str:
+                end = time.monotonic() + timeout
+                while time.monotonic() < end and process.poll() is None:
+                    res = subprocess.run(
+                        ["xdotool", "search", "--onlyvisible", "--name", "God of War: Betrayal"],
+                        text=True, capture_output=True,
+                    )
+                    ids = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+                    if ids:
+                        return ids[0]
+                    time.sleep(0.15)
+                raise RuntimeError("Could not locate PPSSPP window")
+
+            def read_trace() -> str:
+                return boot_log.read_text(encoding="utf-8", errors="replace") if boot_log.exists() else ""
+
+            def wait_states(states, timeout: float = 15.0) -> int:
+                end = time.monotonic() + timeout
+                targets = tuple(states)
+                while time.monotonic() < end and process.poll() is None:
+                    lines = read_trace().splitlines()
+                    for line in reversed(lines):
+                        for st in targets:
+                            if line.endswith(f" state={st}"):
+                                return st
+                    time.sleep(0.2)
+                raise RuntimeError(f"Timed out waiting for states {targets}; see {output}")
 
             def hold(key, duration=.17):
                 subprocess.run(["xdotool", "keydown", key], check=True)
@@ -53,10 +78,9 @@ def run(emu: Path, game: Path, output: Path, stage: str, layout: str, skip_intro
                 assert struct.unpack(">II", png.read_bytes()[16:24]) == (480, 272), name
 
             deadline = time.monotonic() + 15
-            boot_log = copy / "gow-psp.log"
             checked_intro = False
             while time.monotonic() < deadline and process.poll() is None:
-                trace = boot_log.read_text() if boot_log.exists() else ""
+                trace = read_trace()
                 if has_intro and not checked_intro and "intro playing" in trace and "game initialized" not in trace:
                     win = window()
                     if skip_intro:
@@ -82,39 +106,50 @@ def run(emu: Path, game: Path, output: Path, stage: str, layout: str, skip_intro
             win = window()
             subprocess.run(["xdotool", "windowfocus", win], check=True)
 
-            time.sleep(8)
-            shot("language", win)
-            if stage in ("help", "story"):
-                for _ in range(language):
-                    hold("Down", .12)
-                    time.sleep(.1)
-                if language:
-                    shot("language_selected", win)
-                hold("z")  # PPSSPP defaults: Z=Cross, Space=Start, A=Square
-                time.sleep(4)
-                if (copy / "saves/rec-10.bin").read_bytes() != bytes([language]):
-                    raise RuntimeError("Wrong language selected or not saved")
-                shot("sound", win)
-                hold("z")
-                time.sleep(5)
+            first_state = wait_states((78, 80), timeout=15.0)
+            time.sleep(0.5)
+            if first_state == 78:
+                shot("language", win)
+                if stage in ("help", "story"):
+                    for _ in range(language):
+                        hold("Down", .12)
+                        time.sleep(.1)
+                    if language:
+                        shot("language_selected", win)
+                    hold("z")  # PPSSPP defaults: Z=Cross, Space=Start, A=Square
+                    wait_states((79,), timeout=8.0)
+                    time.sleep(0.5)
+                    if (copy / "saves/rec-10.bin").read_bytes() != bytes([language]):
+                        raise RuntimeError("Wrong language selected or not saved")
+                    shot("sound", win)
+                    hold("z")
+                    wait_states((80,), timeout=8.0)
+                    time.sleep(0.5)
+                    shot("menu", win)
+            else:
+                # Chinese build skips language/audio selection and lands directly in state=80.
                 shot("menu", win)
+
             if stage == "help":
                 hold("Right")  # Play Game -> Arena -> Help
                 time.sleep(.15)
                 hold("Right")
                 time.sleep(.15)
                 hold("z")
-                time.sleep(3.5)
-                if not any(line.endswith(" state=107") for line in boot_log.read_text().splitlines()):
-                    raise RuntimeError("Help panel did not open")
+                wait_states((107,), timeout=8.0)
+                time.sleep(0.8)
                 shot("help", win)
             if stage == "story":
                 hold("z")
-                time.sleep(4)
+                wait_states((1, 107, 100), timeout=10.0)
+                time.sleep(0.5)
                 hold("z")
-                time.sleep(5)
-                hold("space")
-                time.sleep(5)
+                st = wait_states((107, 100), timeout=12.0)
+                if st == 107:
+                    time.sleep(0.8)
+                    hold("space")
+                    wait_states((100,), timeout=10.0)
+                time.sleep(0.8)
                 shot("level", win)
                 hold("Right", 1.0)
                 hold("z")
@@ -122,18 +157,19 @@ def run(emu: Path, game: Path, output: Path, stage: str, layout: str, skip_intro
                 time.sleep(.6)
                 shot("action", win)
                 hold("space")
-                time.sleep(1)
+                wait_states((102,), timeout=8.0)
+                time.sleep(0.5)
                 shot("pause", win)
-                trace = boot_log.read_text().splitlines()
-                if not any(line.endswith(" state=100") for line in trace):
+                trace_lines = read_trace().splitlines()
+                if not any(line.endswith(" state=100") for line in trace_lines):
                     raise RuntimeError("Opening level was never reached")
-                if not any(line.endswith(" MIDI PCM submitted") for line in trace):
+                if not any(line.endswith(" MIDI PCM submitted") for line in trace_lines):
                     raise RuntimeError("Game did not submit any non-silent audio")
                 if (copy / "data/timgm.dat").is_file() and not any(
-                    line.endswith(" TimGM6mb PCM submitted") for line in trace
+                    line.endswith(" TimGM6mb PCM submitted") for line in trace_lines
                 ):
                     raise RuntimeError("Game did not use the TimGM6mb cache")
-                if trace[-1].endswith(" exit"):
+                if trace_lines[-1].endswith(" exit"):
                     raise RuntimeError("Game exited before the end of the test")
                 if not (copy / "saves/rec2.bin").is_file():
                     raise RuntimeError("No save file was created during startup")
@@ -141,8 +177,13 @@ def run(emu: Path, game: Path, output: Path, stage: str, layout: str, skip_intro
             if exc.exists() and exc.stat().st_size:
                 raise RuntimeError(exc.read_text())
         finally:
-            process.terminate()
-            process.wait(timeout=5)
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
     print(boot_log.read_text().strip())
     print(f"Smoke test captures: {output}")
 
